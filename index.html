@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Interactive Maps</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  html, body { height: 100%; margin: 0; font-family: system-ui, sans-serif; }
+  #map { height: 100%; }
+  .panel { background: #fff; padding: 10px 12px; border-radius: 6px; box-shadow: 0 1px 5px rgba(0,0,0,.4); font-size: 14px; }
+  .panel label { display: block; margin: 4px 0; cursor: pointer; }
+  .panel input[type=range] { width: 100%; }
+  #status { position: absolute; z-index: 1000; bottom: 10px; left: 10px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="status" class="panel" hidden></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/georaster@1.6.0/dist/georaster.browser.bundle.min.js"></script>
+<script src="https://unpkg.com/georaster-layer-for-leaflet@3.10.0/dist/v3/webpack/bundle/georaster-layer-for-leaflet.min.js"></script>
+
+<script>
+/* ============================================================
+   EDIT THIS LIST: one entry per map.
+   type "geotiff" : a georeferenced .tif in the repo (small/medium files)
+   type "tiles"   : a folder made with gdal2tiles.py (large files)
+   type "image"   : a .png/.jpg plus its corner bounds [[south, west],[north, east]]
+   ============================================================ */
+const MAPS = [
+  { name: "Map 1", type: "geotiff", file: "maps/map1.tif" },
+  { name: "Map 2", type: "geotiff", file: "maps/map2.tif" },
+  // { name: "Big map", type: "tiles", url: "tiles/bigmap/{z}/{x}/{y}.png", minZoom: 0, maxZoom: 8, tms: false },
+  // { name: "Image map", type: "image", file: "maps/map3.png", bounds: [[59.8, 17.5],[59.9, 17.8]] },
+];
+
+const map = L.map("map").setView([20, 0], 2);
+
+const base = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution: "&copy; OpenStreetMap contributors"
+}).addTo(map);
+
+const overlays = {};
+const status = document.getElementById("status");
+let opacity = 0.8;
+let firstShown = true;
+
+function say(msg) { status.hidden = !msg; status.textContent = msg || ""; }
+
+async function buildLayer(m) {
+  if (m.type === "geotiff") {
+    const buf = await (await fetch(m.file)).arrayBuffer();
+    const georaster = await parseGeoraster(buf);
+    return new GeoRasterLayer({ georaster, opacity, resolution: 256 });
+  }
+  if (m.type === "tiles") {
+    return L.tileLayer(m.url, { opacity, minZoom: m.minZoom || 0, maxZoom: m.maxZoom || 18, tms: !!m.tms });
+  }
+  if (m.type === "image") {
+    return L.imageOverlay(m.file, m.bounds, { opacity });
+  }
+  throw new Error("Unknown type: " + m.type);
+}
+
+async function load() {
+  for (const m of MAPS) {
+    say("Loading " + m.name + "…");
+    try {
+      const layer = await buildLayer(m);
+      overlays[m.name] = layer;
+      if (firstShown) {
+        layer.addTo(map);
+        if (layer.getBounds) map.fitBounds(layer.getBounds());
+        firstShown = false;
+      }
+    } catch (e) {
+      console.error(m.name, e);
+      say("Could not load " + m.name + " (see browser console)");
+    }
+  }
+  say("");
+
+  L.control.layers({ "OpenStreetMap": base }, overlays, { collapsed: false }).addTo(map);
+
+  // Opacity slider
+  const ctl = L.control({ position: "topright" });
+  ctl.onAdd = () => {
+    const d = L.DomUtil.create("div", "panel");
+    d.innerHTML = 'Opacity<input type="range" min="0" max="1" step="0.05" value="' + opacity + '">';
+    L.DomEvent.disableClickPropagation(d);
+    d.querySelector("input").addEventListener("input", e => {
+      opacity = parseFloat(e.target.value);
+      Object.values(overlays).forEach(l => l.setOpacity && l.setOpacity(opacity));
+    });
+    return d;
+  };
+  ctl.addTo(map);
+
+  L.control.scale().addTo(map);
+
+  // Show coordinates on click
+  map.on("click", e => {
+    L.popup().setLatLng(e.latlng)
+      .setContent(e.latlng.lat.toFixed(5) + ", " + e.latlng.lng.toFixed(5))
+      .openOn(map);
+  });
+}
+load();
+</script>
+</body>
+</html>
