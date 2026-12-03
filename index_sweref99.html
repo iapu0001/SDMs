@@ -34,8 +34,9 @@
 <script>
 /* ============ YOUR MAPS ============ */
 const MAPS = [
-  { name: "Black goby", file: "maps/Black_Goby_map_EMmean.tif" },
+  { name: "Black goby", file: "maps/Black_goby_map_EMmean.tif" },
   { name: "Bleak", file: "maps/Bleak_map_EMmean.tif" },
+  //{ name: "Crucian carp", type: "geotiff", file: "maps/Crucian_carp_map_EMmean.tif" }
   { name: "Herring", file: "maps/Herring_map_EMmean.tif" },
   { name: "Ide", file: "maps/Ide_map_EMmean.tif" },
   { name: "Minnow", file: "maps/Minnow_map_EMmean.tif" },
@@ -50,9 +51,11 @@ const MAPS = [
   { name: "Smelt", file: "maps/Smelt_map_EMmean.tif" },
   { name: "Sprat", file: "maps/Sprat_map_EMmean.tif" },
   { name: "Two-spotted goby", file: "maps/Two_spotted_goby_map_EMmean.tif" },
-  { name: "Tench", file: "maps/Tench_map_EMmean.tif" },
-  { name: "Three-spined stickleback", file: "maps/Three_stickleback_map_EMmean.tif" },
+   { name: "Tench", type: "geotiff", file: "maps/Tench_map_EMmean.tif" },
+  { name: "Three-spined stickleback", type: "geotiff", file: "maps/Three_stickleback_map_EMmean.tif" },
+  //{ name: "White bream", type: "geotiff", file: "maps/White_Bream_map_EMmean.tif" }
 ];
+
 
 /* ---- Coordinate system: SWEREF 99 TM (EPSG:3006) ---- */
 const DEF_3006 = "+proj=utm +zone=33 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs";
