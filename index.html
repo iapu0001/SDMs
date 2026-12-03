@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   html, body { height: 100%; margin: 0; font-family: system-ui, sans-serif; }
-  #map { height: 100%; }
+  #map { height: 100%; background: #fff; }
   .panel { background: #fff; padding: 10px 12px; border-radius: 6px; box-shadow: 0 1px 5px rgba(0,0,0,.4); font-size: 14px; }
   .panel input[type=range] { width: 100%; }
   .panel h1 { font-size: 15px; margin: 0 0 6px; }
@@ -25,6 +25,7 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/proj4@2.9.2/dist/proj4.js"></script>
+<script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="https://unpkg.com/georaster@1.6.0/dist/georaster.browser.bundle.min.js"></script>
 <script src="https://unpkg.com/georaster-layer-for-leaflet@3.10.0/dist/v3/webpack/bundle/georaster-layer-for-leaflet.min.js"></script>
 
@@ -78,7 +79,23 @@ const ocean = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/
 const imagery = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
   maxZoom: 17, attribution: "Tiles &copy; Esri"
 });
-ocean.addTo(map);
+/* Grey land + white sea (land drawn from Natural Earth country shapes) */
+map.createPane("land");   map.getPane("land").style.zIndex = 150;    // below the fish maps
+map.createPane("labels"); map.getPane("labels").style.zIndex = 650;  // above the fish maps
+map.getPane("labels").style.pointerEvents = "none";
+const land = L.geoJSON(null, {
+  pane: "land", interactive: false,
+  style: { color: "#8c8c8c", weight: 0.7, fillColor: "#d6d6d6", fillOpacity: 1 }
+});
+fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-10m.json")
+  .then(r => r.json())
+  .then(t => land.addData(topojson.feature(t, t.objects.countries)))
+  .catch(e => console.warn("Could not load land shapes", e));
+const labels = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png", {
+  pane: "labels", subdomains: "abcd", maxZoom: 19, attribution: "&copy; OpenStreetMap contributors &copy; CARTO"
+});
+const greyWhite = L.layerGroup([land, labels]);
+greyWhite.addTo(map);
 
 const status = document.getElementById("status");
 function say(msg, isErr) {
@@ -141,7 +158,7 @@ MAPS.forEach(m => {
 });
 
 L.control.layers(
-  { "Ocean basemap": ocean, "OpenStreetMap": osm, "Satellite": imagery },
+  { "Grey land, white sea": greyWhite, "Ocean basemap": ocean, "OpenStreetMap": osm, "Satellite": imagery },
   overlays, { collapsed: false }
 ).addTo(map);
 
