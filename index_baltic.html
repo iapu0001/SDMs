@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baltic Sea Fish Distribution Maps</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  html, body { height: 100%; margin: 0; font-family: system-ui, sans-serif; }
+  #map { height: 100%; }
+  .panel { background: #fff; padding: 10px 12px; border-radius: 6px; box-shadow: 0 1px 5px rgba(0,0,0,.4); font-size: 14px; }
+  .panel input[type=range] { width: 100%; }
+  .panel h1 { font-size: 15px; margin: 0 0 6px; }
+  .legend .bar { height: 12px; width: 180px; border-radius: 3px;
+    background: linear-gradient(to right, #440154, #3b528b, #21908d, #5dc863, #fde725); }
+  .legend .lab { display: flex; justify-content: space-between; font-size: 12px; margin-top: 2px; }
+  .reset { cursor: pointer; border: 0; background: #fff; font: inherit; padding: 6px 10px; border-radius: 6px; box-shadow: 0 1px 5px rgba(0,0,0,.4); }
+  #status { position: absolute; z-index: 1000; bottom: 28px; left: 10px; max-width: 420px; white-space: pre-wrap; }
+  #status.err { background: #fde8e8; color: #7a1010; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="status" class="panel" hidden></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/proj4@2.9.2/dist/proj4.js"></script>
+<script src="https://unpkg.com/georaster@1.6.0/dist/georaster.browser.bundle.min.js"></script>
+<script src="https://unpkg.com/georaster-layer-for-leaflet@3.10.0/dist/v3/webpack/bundle/georaster-layer-for-leaflet.min.js"></script>
+
+<script>
+/* ============ YOUR MAPS (edit names/files here) ============ */
+const MAPS = [
+  { name: "Black goby", file: "maps/Black_Goby_map_EMmean.tif" },
+  { name: "Bleak", file: "maps/Bleak_map_EMmean.tif" },
+  { name: "Herring", file: "maps/Herring_map_EMmean.tif" },
+  { name: "Ide", file: "maps/Ide_map_EMmean.tif" },
+  { name: "Minnow", file: "maps/Minnow_map_EMmean.tif" },
+  { name: "Nine-spined stickleback", file: "maps/Nine_stickleback_map_EMmean.tif" },
+  { name: "Perch", file: "maps/Perch_map_EMmean.tif" },
+  { name: "Pike", file: "maps/Pike_map_EMmean.tif" },
+  { name: "Pikeperch", file: "maps/Pikeperch_map_EMmean.tif" },
+  { name: "Roach", file: "maps/Roach_map_EMmean.tif" },
+  { name: "Rudd", file: "maps/Rudd_map_EMmean.tif" },
+  { name: "Ruffe", file: "maps/Ruffe_map_EMmean.tif" },
+  { name: "Sand/Common goby", file: "maps/Sand_Common_goby_map_EMmean.tif" },
+  { name: "Smelt", file: "maps/Smelt_map_EMmean.tif" },
+  { name: "Sprat", file: "maps/Sprat_map_EMmean.tif" },
+  { name: "Two-spotted goby", file: "maps/Two_spotted_goby_map_EMmean.tif" },
+];
+
+/* Baltic Sea / Swedish east coast view */
+const HOME_CENTER = [60.0, 19.5];
+const HOME_ZOOM = 6;
+const BALTIC_BOUNDS = [[52.5, 8.0], [67.5, 32.0]];   // keeps panning near the Baltic
+
+// Coordinate systems often used in Sweden/Europe
+proj4.defs("EPSG:3006", "+proj=utm +zone=33 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs");
+proj4.defs("EPSG:3035", "+proj=laea +lat_0=52 +lon_0=10 +x_0=4321000 +y_0=3210000 +ellps=GRS80 +units=m +no_defs");
+proj4.defs("EPSG:32633", "+proj=utm +zone=33 +datum=WGS84 +units=m +no_defs");
+proj4.defs("EPSG:32634", "+proj=utm +zone=34 +datum=WGS84 +units=m +no_defs");
+proj4.defs("EPSG:25833", "+proj=utm +zone=33 +ellps=GRS80 +units=m +no_defs");
+window.proj4 = proj4;
+
+const map = L.map("map", {
+  center: HOME_CENTER, zoom: HOME_ZOOM, minZoom: 5, maxZoom: 14,
+  maxBounds: L.latLngBounds(BALTIC_BOUNDS).pad(0.2)
+});
+
+const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"
+});
+const ocean = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}", {
+  maxZoom: 13, attribution: "Tiles &copy; Esri"
+});
+const imagery = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+  maxZoom: 17, attribution: "Tiles &copy; Esri"
+});
+ocean.addTo(map);
+
+const status = document.getElementById("status");
+function say(msg, isErr) {
+  status.hidden = !msg; status.textContent = msg || "";
+  status.className = "panel" + (isErr ? " err" : "");
+}
+
+let opacity = 0.8;
+const loaded = {};
+
+const ramp = ["#440154", "#3b528b", "#21908d", "#5dc863", "#fde725"];
+const hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
+function colour(t) {
+  t = Math.max(0, Math.min(1, t));
+  const i = Math.min(ramp.length - 2, Math.floor(t * (ramp.length - 1)));
+  const f = t * (ramp.length - 1) - i;
+  const a = hex(ramp[i]), b = hex(ramp[i + 1]);
+  return "rgb(" + a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(",") + ")";
+}
+
+async function buildLayer(m) {
+  say("Downloading " + m.name + "…");
+  const resp = await fetch(m.file);
+  if (!resp.ok) throw new Error("File not found (HTTP " + resp.status + "): " + m.file +
+    "\nCheck the name and capital letters in your maps folder on GitHub.");
+  const buf = await resp.arrayBuffer();
+  say("Reading " + m.name + " (" + (buf.byteLength / 1048576).toFixed(1) + " MB)…");
+  const georaster = await parseGeoraster(buf);
+  const opts = { georaster, opacity, resolution: 128 };
+  if (georaster.numberOfRasters === 1) {
+    // scale to 0-1 for probability-style maps, otherwise to the data range
+    const min = georaster.mins[0], max = georaster.maxs[0];
+    opts.pixelValuesToColorFn = v => {
+      const x = v[0];
+      if (x === null || x === undefined || isNaN(x) || x === georaster.noDataValue) return null;
+      return colour(max === min ? 0.5 : (x - min) / (max - min));
+    };
+  }
+  return new GeoRasterLayer(opts);
+}
+
+const overlays = {};
+MAPS.forEach(m => {
+  const group = L.layerGroup();
+  overlays[m.name] = group;
+  group.on("add", async () => {
+    if (loaded[m.name]) { loaded[m.name].addTo(map); return; }
+    try {
+      const layer = await buildLayer(m);
+      loaded[m.name] = layer;
+      if (map.hasLayer(group)) layer.addTo(map);
+      say("");
+    } catch (e) {
+      console.error(m.name, e);
+      say("Could not load \"" + m.name + "\":\n" + (e.message || e), true);
+      map.removeLayer(group);
+    }
+  });
+  group.on("remove", () => { if (loaded[m.name]) map.removeLayer(loaded[m.name]); });
+});
+
+L.control.layers(
+  { "Ocean basemap": ocean, "OpenStreetMap": osm, "Satellite": imagery },
+  overlays, { collapsed: false }
+).addTo(map);
+
+// show first map on start
+if (MAPS.length) overlays[MAPS[0].name].addTo(map);
+
+// opacity + legend panel (top right, under layer list)
+const ctl = L.control({ position: "topright" });
+ctl.onAdd = () => {
+  const d = L.DomUtil.create("div", "panel legend");
+  d.innerHTML =
+    '<h1>Predicted suitability</h1>' +
+    '<div class="bar"></div><div class="lab"><span>low</span><span>high</span></div>' +
+    '<div style="margin-top:8px">Opacity</div>' +
+    '<input type="range" min="0" max="1" step="0.05" value="' + opacity + '">';
+  L.DomEvent.disableClickPropagation(d);
+  d.querySelector("input").addEventListener("input", e => {
+    opacity = parseFloat(e.target.value);
+    Object.values(loaded).forEach(l => l.setOpacity && l.setOpacity(opacity));
+  });
+  return d;
+};
+ctl.addTo(map);
+
+// reset view button
+const reset = L.control({ position: "topleft" });
+reset.onAdd = () => {
+  const b = L.DomUtil.create("button", "reset");
+  b.textContent = "Reset view";
+  L.DomEvent.disableClickPropagation(b);
+  b.onclick = () => map.setView(HOME_CENTER, HOME_ZOOM);
+  return b;
+};
+reset.addTo(map);
+
+L.control.scale({ imperial: false }).addTo(map);
+
+map.on("click", e => {
+  L.popup().setLatLng(e.latlng)
+    .setContent(e.latlng.lat.toFixed(4) + "° N, " + e.latlng.lng.toFixed(4) + "° E")
+    .openOn(map);
+});
+
+window.addEventListener("unhandledrejection", ev =>
+  say("Error: " + (ev.reason && ev.reason.message || ev.reason), true));
+</script>
+</body>
+</html>
