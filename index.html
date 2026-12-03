@@ -91,8 +91,8 @@ fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-10m.json")
   .then(r => r.json())
   .then(t => land.addData(topojson.feature(t, t.objects.countries)))
   .catch(e => console.warn("Could not load land shapes", e));
-const labels = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png", {
-  pane: "labels", subdomains: "abcd", maxZoom: 19, attribution: "&copy; OpenStreetMap contributors &copy; CARTO"
+const labels = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
+  pane: "labels", maxZoom: 13, attribution: "Labels &copy; Esri"
 });
 const greyWhite = L.layerGroup([land, labels]);
 greyWhite.addTo(map);
