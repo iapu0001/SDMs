@@ -9,9 +9,9 @@
   html, body { height: 100%; margin: 0; font-family: system-ui, sans-serif; }
   #map { height: 100%; }
   .panel { background: #fff; padding: 10px 12px; border-radius: 6px; box-shadow: 0 1px 5px rgba(0,0,0,.4); font-size: 14px; }
-  .panel label { display: block; margin: 4px 0; cursor: pointer; }
   .panel input[type=range] { width: 100%; }
-  #status { position: absolute; z-index: 1000; bottom: 10px; left: 10px; }
+  #status { position: absolute; z-index: 1000; bottom: 24px; left: 10px; max-width: 420px; white-space: pre-wrap; }
+  #status.err { background: #fde8e8; color: #7a1010; }
 </style>
 </head>
 <body>
@@ -19,15 +19,13 @@
 <div id="status" class="panel" hidden></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/proj4@2.9.2/dist/proj4.js"></script>
 <script src="https://unpkg.com/georaster@1.6.0/dist/georaster.browser.bundle.min.js"></script>
 <script src="https://unpkg.com/georaster-layer-for-leaflet@3.10.0/dist/v3/webpack/bundle/georaster-layer-for-leaflet.min.js"></script>
 
 <script>
 /* ============================================================
-   EDIT THIS LIST: one entry per map.
-   type "geotiff" : a georeferenced .tif in the repo (small/medium files)
-   type "tiles"   : a folder made with gdal2tiles.py (large files)
-   type "image"   : a .png/.jpg plus its corner bounds [[south, west],[north, east]]
+   EDIT THIS LIST: one entry per map (maps load when ticked).
    ============================================================ */
 const MAPS = [
   { name: "Black goby", type: "geotiff", file: "maps/Black_Goby_map_EMmean.tif" },
