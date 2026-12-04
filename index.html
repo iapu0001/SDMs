@@ -158,7 +158,7 @@ MAPS.forEach(m => {
   group.on("remove", () => { if (loaded[m.name]) map.removeLayer(loaded[m.name]); });
 });
 
-L.control.layers(
+const layersControl = L.control.layers(
   { "Grey land, white sea": greyWhite, "Ocean basemap": ocean, "OpenStreetMap": osm, "Satellite": imagery },
   overlays, { collapsed: false }
 ).addTo(map);
@@ -166,7 +166,6 @@ L.control.layers(
   /* ---------- Sampling points from a CSV ---------- */
 const POINTS_FILE = "df_clean_2000_2024.csv";
 const pointsLayer = L.layerGroup();
-overlays["Sampling points"] = pointsLayer;
 
 function parseCSV(text) {
   text = text.replace(/^\uFEFF/, "");
@@ -202,7 +201,7 @@ fetch(POINTS_FILE)
       }
       if (isNaN(lat) || isNaN(lon)) return;
       const html = Object.entries(row).map(([k, v]) => "<b>" + esc(k) + "</b>: " + esc(v)).join("<br>");
-      L.circleMarker([lat, lon], { radius: 5, color: "#000", weight: 1, fillColor: "#e63946", fillOpacity: 0.9 })
+      L.circleMarker([lat, lon], { radius: 3, color: "#000", weight: 0.5, fillColor: "#e63946", fillOpacity: 0.9 })
         .bindPopup(html).addTo(pointsLayer);
       n++;
     });
@@ -210,6 +209,7 @@ fetch(POINTS_FILE)
   })
   .catch(e => say("Could not load sampling points:\n" + e.message, true));
 
+layersControl.addOverlay(pointsLayer, "Sampling points");
 pointsLayer.addTo(map);   // delete this line if you want the points off by default
   
 // show first map on start
