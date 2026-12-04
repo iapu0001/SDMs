@@ -67,7 +67,7 @@ proj4.defs("EPSG:25833", "+proj=utm +zone=33 +ellps=GRS80 +units=m +no_defs");
 window.proj4 = proj4;
 
 const map = L.map("map", {
-  center: HOME_CENTER, zoom: HOME_ZOOM, minZoom: 5, maxZoom: 14,
+  center: HOME_CENTER, zoom: HOME_ZOOM, minZoom: 5, maxZoom: 14, preferCanvas: true,
   maxBounds: L.latLngBounds(BALTIC_BOUNDS).pad(0.2)
 });
 
