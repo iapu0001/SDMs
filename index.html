@@ -162,7 +162,56 @@ L.control.layers(
   { "Grey land, white sea": greyWhite, "Ocean basemap": ocean, "OpenStreetMap": osm, "Satellite": imagery },
   overlays, { collapsed: false }
 ).addTo(map);
+2
+  /* ---------- Sampling points from a CSV ---------- */
+const POINTS_FILE = "df_clean_2000_2024.csv";
+const pointsLayer = L.layerGroup();
+overlays["Sampling points"] = pointsLayer;
 
+function parseCSV(text) {
+  text = text.replace(/^\uFEFF/, "");
+  const first = text.split(/\r?\n/)[0];
+  const delim = [";", "\t", ","].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === delim) { row.push(cell); cell = ""; }
+    else if (c === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+    else if (c !== "\r") cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  const head = rows.shift().map(h => h.trim());
+  return rows.filter(r => r.length > 1)
+             .map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] || "").trim()])));
+}
+const num = v => parseFloat(String(v).replace(",", "."));
+const pick = (row, names) => { const k = Object.keys(row).find(k => names.includes(k.toLowerCase())); return k ? row[k] : undefined; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+fetch(POINTS_FILE)
+  .then(r => { if (!r.ok) throw new Error("HTTP " + r.status + " for " + POINTS_FILE); return r.text(); })
+  .then(text => {
+    let n = 0;
+    parseCSV(text).forEach(row => {
+      let lat = num(pick(row, ["lat", "latitude"])), lon = num(pick(row, ["lon", "lng", "long", "longitude"]));
+      if (isNaN(lat) || isNaN(lon)) {   // SWEREF 99 TM columns instead of lat/lon
+        const e = num(pick(row, ["x", "east", "easting", "e"])), nn = num(pick(row, ["y", "north", "northing", "n"]));
+        if (!isNaN(e) && !isNaN(nn)) { const p = proj4("EPSG:3006", "EPSG:4326", [e, nn]); lon = p[0]; lat = p[1]; }
+      }
+      if (isNaN(lat) || isNaN(lon)) return;
+      const html = Object.entries(row).map(([k, v]) => "<b>" + esc(k) + "</b>: " + esc(v)).join("<br>");
+      L.circleMarker([lat, lon], { radius: 5, color: "#000", weight: 1, fillColor: "#e63946", fillOpacity: 0.9 })
+        .bindPopup(html).addTo(pointsLayer);
+      n++;
+    });
+    if (!n) say("Sampling points: no usable coordinates found in " + POINTS_FILE, true);
+  })
+  .catch(e => say("Could not load sampling points:\n" + e.message, true));
+
+pointsLayer.addTo(map);   // delete this line if you want the points off by default
+  
 // show first map on start
 if (MAPS.length) overlays[MAPS[0].name].addTo(map);
 
