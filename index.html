@@ -209,7 +209,7 @@ fetch(POINTS_FILE)
   })
   .catch(e => say("Could not load sampling points:\n" + e.message, true));
 
-layersControl.addOverlay(pointsLayer, "Sampling points");
+L.control.layers(null, { "Sampling points": pointsLayer }, { collapsed: false }).addTo(map);
 pointsLayer.addTo(map);   // delete this line if you want the points off by default
   
 // show first map on start
