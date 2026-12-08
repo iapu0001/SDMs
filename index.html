@@ -160,7 +160,7 @@ MAPS.forEach(m => {
 
 const layersControl = L.control.layers(
   { "Grey land, white sea": greyWhite, "Ocean basemap": ocean, "OpenStreetMap": osm, "Satellite": imagery },
-  overlays, { collapsed: false }
+  overlays, { collapsed: true }
 ).addTo(map);
 
   /* ---------- Sampling points from a CSV ---------- */
