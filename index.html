@@ -90,18 +90,52 @@ const land = L.geoJSON(null, {
 });
 const KEEP = ["Sweden","Norway","Finland","Denmark","Estonia","Latvia","Lithuania","Poland","Germany",
   "Russia","Belarus","Ukraine","Netherlands","United Kingdom","Czechia","Slovakia","Belgium","France"];
-const clampLL = c => typeof c[0] === "number"
-  ? [Math.max(-30, Math.min(60, c[0])), Math.max(35, Math.min(82, c[1]))]
-  : c.map(clampLL);
+const VIEW = [-30, 35, 60, 80];   // west, south, east, north: only this part of the world is drawn
+
+function clipRing(pts, b) {
+  const [x0, y0, x1, y1] = b;
+  const edges = [
+    { inside: p => p[0] >= x0, cut: (a, c) => [x0, a[1] + (c[1] - a[1]) * (x0 - a[0]) / (c[0] - a[0])] },
+    { inside: p => p[0] <= x1, cut: (a, c) => [x1, a[1] + (c[1] - a[1]) * (x1 - a[0]) / (c[0] - a[0])] },
+    { inside: p => p[1] >= y0, cut: (a, c) => [a[0] + (c[0] - a[0]) * (y0 - a[1]) / (c[1] - a[1]), y0] },
+    { inside: p => p[1] <= y1, cut: (a, c) => [a[0] + (c[0] - a[0]) * (y1 - a[1]) / (c[1] - a[1]), y1] },
+  ];
+  let out = pts.slice(0, -1);
+  for (const e of edges) {
+    const inp = out; out = [];
+    for (let i = 0; i < inp.length; i++) {
+      const cur = inp[i], prev = inp[(i + inp.length - 1) % inp.length];
+      if (e.inside(cur)) { if (!e.inside(prev)) out.push(e.cut(prev, cur)); out.push(cur); }
+      else if (e.inside(prev)) out.push(e.cut(prev, cur));
+    }
+    if (!out.length) return [];
+  }
+  return out.length < 3 ? [] : out.concat([out[0]]);
+}
+function clipPolygon(rings, b) {
+  const outer = clipRing(rings[0], b);
+  if (!outer.length) return null;
+  return [outer].concat(rings.slice(1).map(r => clipRing(r, b)).filter(r => r.length));
+}
+function clipGeometry(g, b) {
+  if (g.type === "Polygon") { const p = clipPolygon(g.coordinates, b); return p ? { type: "Polygon", coordinates: p } : null; }
+  if (g.type === "MultiPolygon") {
+    const ps = g.coordinates.map(p => clipPolygon(p, b)).filter(Boolean);
+    return ps.length ? { type: "MultiPolygon", coordinates: ps } : null;
+  }
+  return null;
+}
+
 fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-10m.json")
   .then(r => r.json())
   .then(t => {
     const fc = topojson.feature(t, t.objects.countries);
-    fc.features = fc.features.filter(f => KEEP.includes(f.properties.name)).map(f => {
-      f.geometry.coordinates = clampLL(f.geometry.coordinates);
-      return f;
+    const feats = [];
+    fc.features.filter(f => KEEP.includes(f.properties.name)).forEach(f => {
+      const g = clipGeometry(f.geometry, VIEW);
+      if (g) feats.push({ type: "Feature", properties: f.properties, geometry: g });
     });
-    land.addData(fc);
+    land.addData({ type: "FeatureCollection", features: feats });
   })
   .catch(e => console.warn("Could not load land shapes", e));
 const labels = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
