@@ -299,6 +299,14 @@ paSelect.onAdd = () => {
   L.DomEvent.disableScrollPropagation(d);
   let current = null;
 
+    d.querySelector("select").addEventListener("change", e => {
+    if (current) map.removeLayer(current);
+    current = e.target.value === "" ? null : paOverlays[MAPS[+e.target.value].name];
+    if (current) current.addTo(map);
+  });
+  return d;
+};
+paSelect.addTo(map);
 
 // show first map on start
 if (MAPS.length) overlays[MAPS[0].name].addTo(map);
