@@ -286,9 +286,8 @@ MAPS.forEach(m => {
 
 const paControl = L.control.layers(null, paOverlays, { collapsed: false }).addTo(map);
 paControl.getContainer().insertAdjacentHTML("afterbegin",
-  '<div style="font-weight:600;padding-bottom:4px">Presence / absence points</div>');
-paControl.getContainer().insertAdjacentHTML("beforeend",
-  '<div style="font-size:12px;padding-top:6px;border-top:1px solid #ddd;margin-top:6px">' +
+  '<div style="font-weight:600;padding-bottom:2px">Presence / absence points</div>' +
+  '<div style="font-size:12px;padding-bottom:6px;border-bottom:1px solid #ddd;margin-bottom:6px">' +
   '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#1a9850;border:1px solid #000;vertical-align:middle"></span> present &nbsp; ' +
   '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#fff;border:1px solid #555;vertical-align:middle"></span> absent</div>');
 
