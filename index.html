@@ -163,7 +163,29 @@ const layersControl = L.control.layers(
   overlays, { collapsed: false }
 ).addTo(map);
 
-
+/* ---------- helper functions (needed by the presence/absence code) ---------- */
+function parseCSV(text) {
+  text = text.replace(/^\uFEFF/, "");
+  const first = text.split(/\r?\n/)[0];
+  const delim = [";", "\t", ","].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === delim) { row.push(cell); cell = ""; }
+    else if (c === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+    else if (c !== "\r") cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  const head = rows.shift().map(h => h.trim());
+  return rows.filter(r => r.length > 1)
+             .map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] || "").trim()])));
+}
+const num = v => parseFloat(String(v).replace(",", "."));
+const pick = (row, names) => { const k = Object.keys(row).find(k => names.includes(k.toLowerCase())); return k ? row[k] : undefined; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  
 /* ---------- Presence / absence points (one CSV per species) ---------- */
 const PA_FOLDER = "PA_SDMs_v2/";        // folder in your repository that holds the CSV files
 const PA_SUFFIX = "_presence_absence_xy.csv";    // e.g. maps/Pike_map_EMmean.tif  ->  pa/Pike_pa.csv
