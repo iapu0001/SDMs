@@ -211,7 +211,88 @@ fetch(POINTS_FILE)
 
 L.control.layers(null, { "Sampling points": pointsLayer }, { collapsed: false }).addTo(map);
 pointsLayer.addTo(map);   // delete this line if you want the points off by default
-  
+
+/* ---------- Presence / absence points (one CSV per species) ---------- */
+const PA_FOLDER = "pa/";        // folder in your repository that holds the CSV files
+const PA_SUFFIX = "_pa.csv";    // e.g. maps/Pike_map_EMmean.tif  ->  pa/Pike_pa.csv
+const PA_OVERRIDE = {           // only for species whose CSV has a different name
+  // "Sand/Common goby": "pa/Sand_Common_goby_presence_absence.csv",
+};
+const paFile = m => PA_OVERRIDE[m.name] ||
+  PA_FOLDER + m.file.replace(/^.*\//, "").replace(/_map_EMmean\.tif$/i, "") + PA_SUFFIX;
+
+const PRESENT = ["1", "true", "presence", "present", "yes", "y", "p"];
+const ABSENT  = ["0", "false", "absence", "absent", "no", "n", "a"];
+const paValue = v => { v = String(v).trim().toLowerCase(); return PRESENT.includes(v) ? true : ABSENT.includes(v) ? false : null; };
+
+function rowLatLon(row) {
+  let lat = num(pick(row, ["lat", "latitude"])), lon = num(pick(row, ["lon", "lng", "long", "longitude"]));
+  if (isNaN(lat) || isNaN(lon)) {
+    const e = num(pick(row, ["x", "east", "easting", "e"])), nn = num(pick(row, ["y", "north", "northing", "n"]));
+    if (!isNaN(e) && !isNaN(nn)) { const p = proj4("EPSG:3006", "EPSG:4326", [e, nn]); lon = p[0]; lat = p[1]; }
+  }
+  return [lat, lon];
+}
+
+// find the presence/absence column: a known name, otherwise the first column holding only 0/1 style values
+function findPaColumn(rows) {
+  const names = ["presence", "pa", "presence_absence", "presenceabsence", "occurrence", "present", "pres", "observed", "detected"];
+  const keys = Object.keys(rows[0]);
+  const byName = keys.find(k => names.includes(k.toLowerCase()));
+  if (byName) return byName;
+  const skip = ["lat", "latitude", "lon", "lng", "long", "longitude", "x", "y", "year"];
+  return keys.find(k => !skip.includes(k.toLowerCase()) &&
+    rows.slice(0, 200).every(r => r[k] === "" || paValue(r[k]) !== null) &&
+    rows.slice(0, 200).some(r => paValue(r[k]) !== null));
+}
+
+const paOverlays = {};
+MAPS.forEach(m => {
+  const group = L.layerGroup();
+  paOverlays[m.name] = group;
+  let started = false;
+  group.on("add", () => {
+    if (started) return;
+    started = true;
+    const file = paFile(m);
+    say("Loading presence/absence for " + m.name + "…");
+    fetch(file)
+      .then(r => { if (!r.ok) throw new Error("File not found (HTTP " + r.status + "): " + file); return r.text(); })
+      .then(text => {
+        const rows = parseCSV(text);
+        if (!rows.length) throw new Error("No rows in " + file);
+        const col = findPaColumn(rows);
+        if (!col) throw new Error("Could not find a presence/absence column (0/1) in " + file);
+        let n = 0;
+        rows.forEach(row => {
+          const [lat, lon] = rowLatLon(row);
+          if (isNaN(lat) || isNaN(lon)) return;
+          const pres = paValue(row[col]);
+          if (pres === null) return;
+          const html = "<b>" + esc(m.name) + "</b>: " + (pres ? "present" : "absent") + "<br>" +
+            Object.entries(row).map(([k, v]) => "<b>" + esc(k) + "</b>: " + esc(v)).join("<br>");
+          L.circleMarker([lat, lon], pres
+            ? { radius: 4, color: "#000", weight: 0.8, fillColor: "#1a9850", fillOpacity: 0.95 }
+            : { radius: 3, color: "#555", weight: 0.8, fillColor: "#fff", fillOpacity: 0.95 })
+            .bindPopup(html).addTo(group);
+          n++;
+        });
+        if (!n) throw new Error("No usable points in " + file + " (check the lat/lon columns)");
+        say("");
+      })
+      .catch(e => { started = false; say("Presence/absence, " + m.name + ":\n" + e.message, true); map.removeLayer(group); });
+  });
+});
+
+const paControl = L.control.layers(null, paOverlays, { collapsed: false }).addTo(map);
+paControl.getContainer().insertAdjacentHTML("afterbegin",
+  '<div style="font-weight:600;padding-bottom:4px">Presence / absence points</div>');
+paControl.getContainer().insertAdjacentHTML("beforeend",
+  '<div style="font-size:12px;padding-top:6px;border-top:1px solid #ddd;margin-top:6px">' +
+  '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#1a9850;border:1px solid #000;vertical-align:middle"></span> present &nbsp; ' +
+  '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#fff;border:1px solid #555;vertical-align:middle"></span> absent</div>');
+
+
 // show first map on start
 if (MAPS.length) overlays[MAPS[0].name].addTo(map);
 
