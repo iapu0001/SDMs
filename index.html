@@ -88,9 +88,21 @@ const land = L.geoJSON(null, {
   pane: "land", interactive: false,
   style: { color: "#8c8c8c", weight: 0.7, fillColor: "#d6d6d6", fillOpacity: 1 }
 });
+const KEEP = ["Sweden","Norway","Finland","Denmark","Estonia","Latvia","Lithuania","Poland","Germany",
+  "Russia","Belarus","Ukraine","Netherlands","United Kingdom","Czechia","Slovakia","Belgium","France"];
+const clampLL = c => typeof c[0] === "number"
+  ? [Math.max(-30, Math.min(60, c[0])), Math.max(35, Math.min(82, c[1]))]
+  : c.map(clampLL);
 fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-10m.json")
   .then(r => r.json())
-  .then(t => land.addData(topojson.feature(t, t.objects.countries)))
+  .then(t => {
+    const fc = topojson.feature(t, t.objects.countries);
+    fc.features = fc.features.filter(f => KEEP.includes(f.properties.name)).map(f => {
+      f.geometry.coordinates = clampLL(f.geometry.coordinates);
+      return f;
+    });
+    land.addData(fc);
+  })
   .catch(e => console.warn("Could not load land shapes", e));
 const labels = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
   pane: "labels", maxZoom: 13, attribution: "Labels &copy; Esri"
