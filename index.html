@@ -160,7 +160,7 @@ MAPS.forEach(m => {
 
 const layersControl = L.control.layers(
   { "Grey land, white sea": greyWhite, "Ocean basemap": ocean, "OpenStreetMap": osm, "Satellite": imagery },
-  overlays, { collapsed: true }
+  overlays, { collapsed: false }
 ).addTo(map);
 
   /* ---------- Sampling points from a CSV ---------- */
@@ -284,12 +284,28 @@ MAPS.forEach(m => {
   });
 });
 
-const paControl = L.control.layers(null, paOverlays, { collapsed: false }).addTo(map);
-paControl.getContainer().insertAdjacentHTML("afterbegin",
-  '<div style="font-weight:600;padding-bottom:2px">Presence / absence points</div>' +
-  '<div style="font-size:12px;padding-bottom:6px;border-bottom:1px solid #ddd;margin-bottom:6px">' +
-  '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#1a9850;border:1px solid #000;vertical-align:middle"></span> present &nbsp; ' +
-  '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#fff;border:1px solid #555;vertical-align:middle"></span> absent</div>');
+const paSelect = L.control({ position: "topright" });
+paSelect.onAdd = () => {
+  const d = L.DomUtil.create("div", "panel");
+  d.innerHTML =
+    '<div style="font-weight:600;margin-bottom:4px">Presence / absence</div>' +
+    '<select style="width:100%;margin-bottom:6px"><option value="">None</option>' +
+    MAPS.map((m, i) => '<option value="' + i + '">' + esc(m.name) + '</option>').join("") +
+    '</select>' +
+    '<div style="font-size:12px">' +
+    '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#1a9850;border:1px solid #000;vertical-align:middle"></span> present &nbsp; ' +
+    '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#fff;border:1px solid #555;vertical-align:middle"></span> absent</div>';
+  L.DomEvent.disableClickPropagation(d);
+  L.DomEvent.disableScrollPropagation(d);
+  let current = null;
+  d.querySelector("select").addEventListener("change", e => {
+    if (current) map.removeLayer(current);
+    current = e.target.value === "" ? null : paOverlays[MAPS[+e.target.value].name];
+    if (current) current.addTo(map);
+  });
+  return d;
+};
+paSelect.addTo(map);
 
 
 // show first map on start
