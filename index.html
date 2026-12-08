@@ -213,8 +213,8 @@ L.control.layers(null, { "Sampling points": pointsLayer }, { collapsed: false })
 pointsLayer.addTo(map);   // delete this line if you want the points off by default
 
 /* ---------- Presence / absence points (one CSV per species) ---------- */
-const PA_FOLDER = "pa/";        // folder in your repository that holds the CSV files
-const PA_SUFFIX = "_pa.csv";    // e.g. maps/Pike_map_EMmean.tif  ->  pa/Pike_pa.csv
+const PA_FOLDER = "PA_SDMs_v2/";        // folder in your repository that holds the CSV files
+const PA_SUFFIX = "_presence_absence_xy.csv";    // e.g. maps/Pike_map_EMmean.tif  ->  pa/Pike_pa.csv
 const PA_OVERRIDE = {           // only for species whose CSV has a different name
   // "Sand/Common goby": "pa/Sand_Common_goby_presence_absence.csv",
 };
