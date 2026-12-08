@@ -94,13 +94,21 @@ const VIEW = [-30, 35, 60, 80];   // west, south, east, north: only this part of
 
 function clipRing(pts, b) {
   const [x0, y0, x1, y1] = b;
+  // 1) undo the jumps across the 180° line (these jumps draw a giant band across the map)
+  let out = pts.slice(0, -1).map(p => [p[0], p[1]]);
+  for (let i = 1; i < out.length; i++) {
+    let lon = out[i][0];
+    while (lon - out[i - 1][0] > 180) lon -= 360;
+    while (lon - out[i - 1][0] < -180) lon += 360;
+    out[i][0] = lon;
+  }
+  // 2) cut the outline to the visible part of the world
   const edges = [
     { inside: p => p[0] >= x0, cut: (a, c) => [x0, a[1] + (c[1] - a[1]) * (x0 - a[0]) / (c[0] - a[0])] },
     { inside: p => p[0] <= x1, cut: (a, c) => [x1, a[1] + (c[1] - a[1]) * (x1 - a[0]) / (c[0] - a[0])] },
     { inside: p => p[1] >= y0, cut: (a, c) => [a[0] + (c[0] - a[0]) * (y0 - a[1]) / (c[1] - a[1]), y0] },
     { inside: p => p[1] <= y1, cut: (a, c) => [a[0] + (c[0] - a[0]) * (y1 - a[1]) / (c[1] - a[1]), y1] },
   ];
-  let out = pts.slice(0, -1);
   for (const e of edges) {
     const inp = out; out = [];
     for (let i = 0; i < inp.length; i++) {
