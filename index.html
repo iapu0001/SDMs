@@ -102,6 +102,10 @@ function clipRing(pts, b) {
     while (lon - out[i - 1][0] < -180) lon += 360;
     out[i][0] = lon;
   }
+  // keep the whole outline in its true place (unwrapping can shift it by a multiple of 360)
+  const minLon = Math.min(...out.map(p => p[0]));
+  const shift = -Math.floor((minLon + 180) / 360) * 360;
+  if (shift) out.forEach(p => { p[0] += shift; });
   // 2) cut the outline to the visible part of the world
   const edges = [
     { inside: p => p[0] >= x0, cut: (a, c) => [x0, a[1] + (c[1] - a[1]) * (x0 - a[0]) / (c[0] - a[0])] },
