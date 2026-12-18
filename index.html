@@ -6,6 +6,8 @@
 <title>Baltic Sea Fish Distribution Maps</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
+  #richTip { position: fixed; z-index: 2000; pointer-events: none; display: none;
+  background: rgba(0,0,0,.8); color: #fff; font-size: 13px; padding: 3px 8px; border-radius: 4px; }
   html, body { height: 100%; margin: 0; font-family: system-ui, sans-serif; }
   #map { height: 100%; background: #fff; }
   .panel { background: #fff; padding: 10px 12px; border-radius: 6px; box-shadow: 0 1px 5px rgba(0,0,0,.4); font-size: 14px; }
@@ -53,7 +55,10 @@ const MAPS = [
   { name: "Three-spined stickleback", file: "maps/Three_stickleback_map_EMmean.tif" },
   { name: "White bream", file: "maps/White_bream_map_EMmean.tif" }
 ];
-/* Baltic Sea / Swedish east coast view */
+
+const RICHNESS = { name: "Species richness", file: "maps/Species_richness.tif" };
+  
+  /* Baltic Sea / Swedish east coast view */
 const HOME_CENTER = [60.0, 19.5];
 const HOME_ZOOM = 6;
 const BALTIC_BOUNDS = [[52.5, 8.0], [67.5, 32.0]];   // keeps panning near the Baltic
@@ -193,11 +198,14 @@ async function buildLayer(m) {
       return colour(max === min ? 0.5 : (x - min) / (max - min));
     };
   }
-  return new GeoRasterLayer(opts);
+    const layer = new GeoRasterLayer(opts);
+  layer.georaster = georaster;                          // kept for the hover lookup
+  layer.range = [georaster.mins[0], georaster.maxs[0]]; // for the richness legend
+  return layer;
 }
 
 const overlays = {};
-MAPS.forEach(m => {
+[RICHNESS].concat(MAPS).forEach(m => {
   const group = L.layerGroup();
   overlays[m.name] = group;
   group.on("add", async () => {
@@ -205,6 +213,7 @@ MAPS.forEach(m => {
     try {
       const layer = await buildLayer(m);
       loaded[m.name] = layer;
+      if (m === RICHNESS) updateRichLegend(layer);
       if (map.hasLayer(group)) layer.addTo(map);
       say("");
     } catch (e) {
@@ -340,6 +349,56 @@ paSelect.onAdd = () => {
 };
 paSelect.addTo(map);
 
+  /* ---------- Species richness: own legend + hover value ---------- */
+const richLegend = L.control({ position: "bottomright" });
+richLegend.onAdd = () => {
+  const d = L.DomUtil.create("div", "panel legend");
+  d.id = "richLegend"; d.style.display = "none";
+  d.innerHTML = '<h1>Species richness</h1><div class="bar"></div>' +
+    '<div class="lab"><span id="richMin">low</span><span id="richMax">high</span></div>';
+  return d;
+};
+richLegend.addTo(map);
+function updateRichLegend(layer) {
+  document.getElementById("richMin").textContent = layer.range[0];
+  document.getElementById("richMax").textContent = layer.range[1];
+}
+const richGroup = overlays[RICHNESS.name];
+richGroup.on("add",    () => { document.getElementById("richLegend").style.display = ""; });
+richGroup.on("remove", () => { document.getElementById("richLegend").style.display = "none";
+                               document.getElementById("richTip").style.display = "none"; });
+
+const tip = document.createElement("div");
+tip.id = "richTip";
+document.body.appendChild(tip);
+
+function richnessAt(layer, ll) {
+  const g = layer.georaster;
+  let x = ll.lng, y = ll.lat;
+  if (g.projection !== 4326) {
+    const code = "EPSG:" + g.projection;
+    if (!proj4.defs(code)) return null;
+    [x, y] = proj4("EPSG:4326", code, [x, y]);
+  }
+  const col = Math.floor((x - g.xmin) / g.pixelWidth);
+  const row = Math.floor((g.ymax - y) / Math.abs(g.pixelHeight));
+  if (row < 0 || col < 0 || row >= g.height || col >= g.width) return null;
+  const v = g.values[0][row][col];
+  if (v === null || v === undefined || isNaN(v) || v === g.noDataValue) return null;
+  return v;
+}
+
+map.on("mousemove", e => {
+  const layer = loaded[RICHNESS.name];
+  const v = layer && map.hasLayer(layer) ? richnessAt(layer, e.latlng) : null;
+  if (v === null) { tip.style.display = "none"; return; }
+  tip.textContent = "Richness: " + (Number.isInteger(v) ? v : v.toFixed(2));
+  tip.style.left = (e.originalEvent.clientX + 14) + "px";
+  tip.style.top  = (e.originalEvent.clientY + 14) + "px";
+  tip.style.display = "block";
+});
+map.on("mouseout", () => { tip.style.display = "none"; });
+  
 // show first map on start
 if (MAPS.length) overlays[MAPS[0].name].addTo(map);
 
