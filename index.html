@@ -170,7 +170,16 @@ function say(msg, isErr) {
 let opacity = 0.8;
 const loaded = {};
 
-const ramp = ["#440154", "#3b528b", "#21908d", "#5dc863", "#fde725"];
+const ramp = ["#440154", "#3b528b", "#21908d", "#5dc863", "#fde725"];            // species maps
+const richRamp = ["#ffffb2", "#fecc5c", "#fd8d3c", "#f03b20", "#bd0026"];        // richness: yellow -> red
+const hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
+function colour(t, rp = ramp) {
+  t = Math.max(0, Math.min(1, t));
+  const i = Math.min(rp.length - 2, Math.floor(t * (rp.length - 1)));
+  const f = t * (rp.length - 1) - i;
+  const a = hex(rp[i]), b = hex(rp[i + 1]);
+  return "rgb(" + a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(",") + ")";
+}
 const hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
 function colour(t) {
   t = Math.max(0, Math.min(1, t));
@@ -195,7 +204,7 @@ async function buildLayer(m) {
     opts.pixelValuesToColorFn = v => {
       const x = v[0];
       if (x === null || x === undefined || isNaN(x) || x === georaster.noDataValue) return null;
-      return colour(max === min ? 0.5 : (x - min) / (max - min));
+      return colour(max === min ? 0.5 : (x - min) / (max - min), m === RICHNESS ? richRamp : ramp);
     };
   }
     const layer = new GeoRasterLayer(opts);
@@ -355,7 +364,7 @@ richLegend.onAdd = () => {
   const d = L.DomUtil.create("div", "panel legend");
   d.id = "richLegend"; d.style.display = "none";
   d.innerHTML = '<h1>Species richness</h1><div class="bar"></div>' +
-    '<div class="lab"><span id="richMin">low</span><span id="richMax">high</span></div>';
+    '<div class="bar" style="background:linear-gradient(to right,#ffffb2,#fecc5c,#fd8d3c,#f03b20,#bd0026)"></div>';
   return d;
 };
 richLegend.addTo(map);
